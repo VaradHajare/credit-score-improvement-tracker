@@ -240,7 +240,7 @@ function AppShell({ children }: AppShellProps) {
 
       <div className="mx-auto flex w-full max-w-7xl gap-5">
         <Sidebar />
-        <main className="flex-1 space-y-5 pt-20 md:pt-24">
+        <main className="flex-1 min-w-0 space-y-5 pt-20 md:pt-24">
 
           {mobileSidebarOpen && (
             <div className="fixed inset-0 z-40 lg:hidden">
