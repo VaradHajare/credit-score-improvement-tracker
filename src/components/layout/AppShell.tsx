@@ -1,7 +1,7 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { supabase } from "../../lib/supabase";
-import { getSignupProfileByEmail, SignupProfile } from "../../services/signupApi";
+import { getSignupProfileByEmail, getSignupProfileByPan, SignupProfile } from "../../services/signupApi";
 import Sidebar, { navItems } from "./Sidebar";
 
 interface AppShellProps {
@@ -49,6 +49,26 @@ function AppShell({ children }: AppShellProps) {
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    const cacheProfile = (data: SignupProfile) => {
+      sessionStorage.setItem("signupProfile", JSON.stringify(data));
+    };
+
+    const readCachedProfile = () => {
+      const raw = sessionStorage.getItem("signupProfile");
+      if (!raw) return;
+      try {
+        const parsed = JSON.parse(raw) as SignupProfile;
+        if (parsed) {
+          setProfile(parsed);
+          if (parsed.email) setUserEmail(parsed.email);
+        }
+      } catch {
+        sessionStorage.removeItem("signupProfile");
+      }
+    };
+
+    readCachedProfile();
+
     const client = supabase;
     if (!client) return;
 
@@ -60,11 +80,26 @@ function AppShell({ children }: AppShellProps) {
         const data = await getSignupProfileByEmail(email);
         if (!cancelled) {
           setProfile(data);
+          if (data) cacheProfile(data);
         }
       } catch {
         if (!cancelled) {
           setProfile(null);
         }
+      }
+    };
+
+    const hydrateProfileByPan = async (pan: string) => {
+      if (!pan) return;
+      try {
+        const data = await getSignupProfileByPan(pan);
+        if (!cancelled && data) {
+          setProfile(data);
+          if (data.email) setUserEmail(data.email);
+          cacheProfile(data);
+        }
+      } catch {
+        // Ignore and keep best available profile state.
       }
     };
 
@@ -78,6 +113,9 @@ function AppShell({ children }: AppShellProps) {
       setUserEmail(email);
       if (email) {
         await hydrateProfile(email);
+      } else {
+        const cachedPan = sessionStorage.getItem("creditPan") ?? "";
+        await hydrateProfileByPan(cachedPan);
       }
     };
 
@@ -92,7 +130,10 @@ function AppShell({ children }: AppShellProps) {
       if (email) {
         void hydrateProfile(email);
       } else {
-        setProfile(null);
+        const cachedPan = sessionStorage.getItem("creditPan") ?? "";
+        if (cachedPan) {
+          void hydrateProfileByPan(cachedPan);
+        }
       }
     });
 
@@ -131,6 +172,7 @@ function AppShell({ children }: AppShellProps) {
 
     sessionStorage.removeItem("creditReport");
     sessionStorage.removeItem("creditPan");
+    sessionStorage.removeItem("signupProfile");
     navigate("/", { replace: true });
   }
 

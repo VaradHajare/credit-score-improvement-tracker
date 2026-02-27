@@ -1,22 +1,19 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
-import { requestLoginOtp, verifyLoginOtp } from "../services/authApi";
+import { requestLoginOtp } from "../services/authApi";
 
 function Login() {
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
-  const [otp, setOtp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [sendingOtp, setSendingOtp] = useState(false);
-  const [verifyingOtp, setVerifyingOtp] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   const emailValue = email.trim().toLowerCase();
   const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue);
   const canSendOtp = isEmailValid && !sendingOtp;
-  const canVerifyOtp = otpSent && otp.trim().length > 0 && !verifyingOtp;
 
   useEffect(() => {
     const client = supabase;
@@ -60,29 +57,11 @@ function Login() {
     try {
       await requestLoginOtp(emailValue);
       setOtpSent(true);
-      setMessage("OTP sent successfully. Please check your email.");
+      setMessage("Login link sent successfully. Please check your email.");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to send OTP.");
+      setError(err instanceof Error ? err.message : "Unable to send login link.");
     } finally {
       setSendingOtp(false);
-    }
-  }
-
-  async function handleVerifyOtp() {
-    if (!canVerifyOtp) return;
-
-    setError(null);
-    setMessage(null);
-    setVerifyingOtp(true);
-
-    try {
-      await verifyLoginOtp(emailValue, otp);
-      setMessage("Login successful. Redirecting to dashboard...");
-      navigate("/dashboard");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to verify OTP.");
-    } finally {
-      setVerifyingOtp(false);
     }
   }
 
@@ -92,7 +71,7 @@ function Login() {
         <header className="glass rounded-3xl p-6 text-center">
           <p className="text-sm font-semibold text-blue-200">CreditWise</p>
           <h1 className="mt-3 text-3xl font-bold text-white">Log In</h1>
-          <p className="mt-2 text-sm text-slate-400">Enter your email and confirmation OTP to continue.</p>
+          <p className="mt-2 text-sm text-slate-400">Enter your email to receive a secure login link.</p>
         </header>
 
         <section className="glass rounded-3xl p-6 shadow-glass">
@@ -104,7 +83,6 @@ function Login() {
                 value={email}
                 onChange={(event) => {
                   setEmail(event.target.value);
-                  setOtp("");
                   setOtpSent(false);
                   setError(null);
                   setMessage(null);
@@ -120,27 +98,7 @@ function Login() {
               disabled={!canSendOtp}
               className="h-11 rounded-xl border border-stroke bg-panel/70 px-5 text-sm font-semibold text-white transition hover:border-blueGlow disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {sendingOtp ? "Sending OTP..." : otpSent ? "Resend OTP" : "Send OTP"}
-            </button>
-
-            <label className="flex flex-col gap-2 text-sm text-slate-300">
-              Confirmation OTP
-              <input
-                type="text"
-                value={otp}
-                onChange={(event) => setOtp(event.target.value)}
-                placeholder="Enter OTP"
-                className="h-11 rounded-xl border border-stroke bg-panel/70 px-4 text-sm text-white outline-none focus:border-blueGlow"
-              />
-            </label>
-
-            <button
-              type="button"
-              onClick={handleVerifyOtp}
-              disabled={!canVerifyOtp}
-              className="h-11 rounded-xl bg-blueGlow px-6 text-sm font-semibold text-white shadow-lg shadow-blueGlow/30 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {verifyingOtp ? "Verifying..." : "Verify & Log In"}
+              {sendingOtp ? "Sending Login Link..." : otpSent ? "Resend Login Link" : "Send Login Link"}
             </button>
           </form>
 

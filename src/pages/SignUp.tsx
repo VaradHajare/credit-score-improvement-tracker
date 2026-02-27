@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { fetchCreditReport } from "../services/bureauApi";
+import { sendSignupConfirmationMagicLink } from "../services/authApi";
 import { saveSignup } from "../services/signupApi";
 import { CreditReport } from "../types/credit.types";
 
@@ -19,11 +20,28 @@ function SignUp() {
   const [form, setForm] = useState(initialForm);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim());
+  const isPanValid = /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(form.pan.trim().toUpperCase());
+  const isPinValid = /^\d{6}$/.test(form.pinCode.trim());
+  const isPhoneValid = /^\d{10}$/.test(form.phone.trim());
+  const isDobValid = form.dob.trim().length > 0;
   const canContinue =
-    form.email.trim().length > 0 &&
+    isEmailValid &&
     form.firstName.trim().length > 0 &&
     form.lastName.trim().length > 0 &&
-    form.pan.trim().length === 10;
+    isPanValid &&
+    isDobValid &&
+    isPinValid &&
+    isPhoneValid;
+  const unmetRules = [
+    !isEmailValid ? "Enter a valid email address" : null,
+    form.firstName.trim().length === 0 ? "First name is required" : null,
+    form.lastName.trim().length === 0 ? "Last name is required" : null,
+    !isPanValid ? "PAN must be in format ABCDE1234F" : null,
+    !isDobValid ? "Date of birth is required" : null,
+    !isPinValid ? "Pin code must be 6 digits" : null,
+    !isPhoneValid ? "Phone number must be 10 digits" : null,
+  ].filter(Boolean) as string[];
 
   const handleChange = (field: keyof typeof initialForm) => (event: React.ChangeEvent<HTMLInputElement>) => {
     setForm((prev) => ({ ...prev, [field]: event.target.value }));
@@ -36,12 +54,23 @@ function SignUp() {
 
     try {
       await saveSignup(form);
+      await sendSignupConfirmationMagicLink(form.email);
+      sessionStorage.setItem(
+        "signupProfile",
+        JSON.stringify({
+          firstName: form.firstName.trim(),
+          lastName: form.lastName.trim(),
+          email: form.email.trim().toLowerCase(),
+          phone: form.phone.trim(),
+          pan: form.pan.trim().toUpperCase(),
+        })
+      );
       const data: CreditReport = await fetchCreditReport(form.pan);
       sessionStorage.setItem("creditReport", JSON.stringify(data));
       sessionStorage.setItem("creditPan", form.pan.toUpperCase());
       navigate("/dashboard");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to fetch report.");
+      setError(err instanceof Error ? err.message : "Unable to complete signup.");
     } finally {
       setLoading(false);
     }
@@ -67,6 +96,7 @@ function SignUp() {
                     type="email"
                     value={form.email}
                     onChange={handleChange("email")}
+                    required
                     className="h-11 rounded-xl border border-stroke bg-panel/70 px-4 text-sm text-white outline-none focus:border-blueGlow"
                   />
                 </label>
@@ -75,7 +105,12 @@ function SignUp() {
                   <input
                     type="tel"
                     value={form.phone}
-                    onChange={handleChange("phone")}
+                    onChange={(event) =>
+                      setForm((prev) => ({ ...prev, phone: event.target.value.replace(/\D/g, "").slice(0, 10) }))
+                    }
+                    maxLength={10}
+                    inputMode="numeric"
+                    required
                     className="h-11 rounded-xl border border-stroke bg-panel/70 px-4 text-sm text-white outline-none focus:border-blueGlow"
                   />
                 </label>
@@ -85,6 +120,7 @@ function SignUp() {
                     type="text"
                     value={form.firstName}
                     onChange={handleChange("firstName")}
+                    required
                     className="h-11 rounded-xl border border-stroke bg-panel/70 px-4 text-sm text-white outline-none focus:border-blueGlow"
                   />
                 </label>
@@ -94,6 +130,7 @@ function SignUp() {
                     type="text"
                     value={form.lastName}
                     onChange={handleChange("lastName")}
+                    required
                     className="h-11 rounded-xl border border-stroke bg-panel/70 px-4 text-sm text-white outline-none focus:border-blueGlow"
                   />
                 </label>
@@ -102,8 +139,14 @@ function SignUp() {
                   <input
                     type="text"
                     value={form.pan}
-                    onChange={(event) => setForm((prev) => ({ ...prev, pan: event.target.value.toUpperCase() }))}
+                    onChange={(event) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        pan: event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10),
+                      }))
+                    }
                     maxLength={10}
+                    required
                     className="h-11 rounded-xl border border-stroke bg-panel/70 px-4 text-sm text-white outline-none focus:border-blueGlow"
                   />
                 </label>
@@ -113,6 +156,7 @@ function SignUp() {
                     type="date"
                     value={form.dob}
                     onChange={handleChange("dob")}
+                    required
                     className="h-11 rounded-xl border border-stroke bg-panel/70 px-4 text-sm text-white outline-none focus:border-blueGlow"
                   />
                 </label>
@@ -121,8 +165,12 @@ function SignUp() {
                   <input
                     type="text"
                     value={form.pinCode}
-                    onChange={handleChange("pinCode")}
+                    onChange={(event) =>
+                      setForm((prev) => ({ ...prev, pinCode: event.target.value.replace(/\D/g, "").slice(0, 6) }))
+                    }
                     maxLength={6}
+                    inputMode="numeric"
+                    required
                     className="h-11 rounded-xl border border-stroke bg-panel/70 px-4 text-sm text-white outline-none focus:border-blueGlow"
                   />
                 </label>
@@ -138,6 +186,12 @@ function SignUp() {
                   {loading ? "Processing..." : "Continue to Dashboard"}
                 </button>
               </div>
+
+              {!canContinue && (
+                <div className="mt-4 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+                  {unmetRules[0]}
+                </div>
+              )}
 
               {error && (
                 <div className="mt-4 rounded-xl border border-rose-500/50 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">

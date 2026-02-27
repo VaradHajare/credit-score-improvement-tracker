@@ -52,14 +52,26 @@ export async function saveSignup(payload: SignUpPayload): Promise<void> {
     throw new Error("Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in .env.");
   }
 
+  const email = payload.email.trim().toLowerCase();
+  const firstName = payload.firstName.trim();
+  const lastName = payload.lastName.trim();
+  const pan = payload.pan.trim().toUpperCase();
+  const dob = payload.dob.trim();
+  const pinCode = payload.pinCode.trim();
+  const phone = payload.phone.trim();
+
+  if (!email || !firstName || !lastName || !pan || !dob || !pinCode || !phone) {
+    throw new Error("All signup fields are required.");
+  }
+
   const { error } = await supabase.from("signups").insert({
-    email: payload.email.trim(),
-    first_name: payload.firstName.trim(),
-    last_name: payload.lastName.trim(),
-    pan: payload.pan.trim().toUpperCase(),
-    dob: payload.dob || null,
-    pin_code: payload.pinCode.trim() || null,
-    phone: payload.phone.trim() || null,
+    email,
+    first_name: firstName,
+    last_name: lastName,
+    pan,
+    dob,
+    pin_code: pinCode,
+    phone,
   });
 
   if (error) {
@@ -123,4 +135,39 @@ export async function getSignupProfileByEmail(email: string): Promise<SignupProf
 
   const row = (Array.isArray(rpcData) ? rpcData[0] : rpcData) as SignupRow | undefined;
   return mapSignupRow(row, normalizedEmail);
+}
+
+export async function getSignupProfileByPan(pan: string): Promise<SignupProfile | null> {
+  if (!supabase) {
+    throw new Error("Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in .env.");
+  }
+
+  const normalizedPan = pan.trim().toUpperCase();
+  if (!normalizedPan) return null;
+
+  // Primary path: read profile directly from signups table.
+  const { data: tableData, error: tableError } = await supabase
+    .from("signups")
+    .select("first_name,last_name,email,phone,pan")
+    .eq("pan", normalizedPan)
+    .maybeSingle<SignupRow>();
+
+  if (!tableError) {
+    const mappedFromTable = mapSignupRow(tableData, "");
+    if (mappedFromTable) {
+      return mappedFromTable;
+    }
+  }
+
+  // Fallback path: RPC for environments where table select is restricted by RLS.
+  const { data: rpcData, error: rpcError } = await supabase.rpc("get_signup_profile_by_pan", {
+    input_pan: normalizedPan,
+  });
+
+  if (rpcError) {
+    return null;
+  }
+
+  const row = (Array.isArray(rpcData) ? rpcData[0] : rpcData) as SignupRow | undefined;
+  return mapSignupRow(row, "");
 }

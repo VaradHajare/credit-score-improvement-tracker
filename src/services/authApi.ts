@@ -12,6 +12,23 @@ function assertSupabase() {
   return supabase;
 }
 
+async function sendMagicLinkEmail(email: string): Promise<void> {
+  const client = assertSupabase();
+  const normalizedEmail = normalizeEmail(email);
+
+  const { error } = await client.auth.signInWithOtp({
+    email: normalizedEmail,
+    options: {
+      shouldCreateUser: true,
+      emailRedirectTo: `${window.location.origin}/login`,
+    },
+  });
+
+  if (error) {
+    throw new Error(error.message || "Unable to send magic link.");
+  }
+}
+
 export async function requestLoginOtp(email: string): Promise<void> {
   const client = assertSupabase();
   const normalizedEmail = normalizeEmail(email);
@@ -30,17 +47,11 @@ export async function requestLoginOtp(email: string): Promise<void> {
     throw new Error("No account found for this email. Please sign up first.");
   }
 
-  const { error } = await client.auth.signInWithOtp({
-    email: normalizedEmail,
-    options: {
-      shouldCreateUser: true,
-      emailRedirectTo: `${window.location.origin}/login`,
-    },
-  });
+  await sendMagicLinkEmail(normalizedEmail);
+}
 
-  if (error) {
-    throw new Error(error.message || "Unable to send OTP.");
-  }
+export async function sendSignupConfirmationMagicLink(email: string): Promise<void> {
+  await sendMagicLinkEmail(email);
 }
 
 export async function verifyLoginOtp(email: string, otp: string): Promise<void> {
