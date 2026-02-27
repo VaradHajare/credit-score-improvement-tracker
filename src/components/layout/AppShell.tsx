@@ -136,10 +136,10 @@ function AppShell({ children }: AppShellProps) {
 
   return (
     <div className="min-h-screen bg-fintech-gradient p-4 text-slate-100 md:p-6">
-      <div className="mx-auto flex w-full max-w-7xl gap-5">
-        <Sidebar />
-        <main className="flex-1 space-y-5">
-          <nav className="glass sticky top-4 z-20 rounded-2xl p-4">
+      <div className="fixed left-0 right-0 top-0 z-30 p-4 md:p-6">
+        <div className="mx-auto flex w-full max-w-7xl gap-5">
+          <div className="hidden w-64 shrink-0 lg:block" />
+          <nav className="glass flex-1 rounded-2xl p-4">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <button
@@ -193,6 +193,12 @@ function AppShell({ children }: AppShellProps) {
               </div>
             </div>
           </nav>
+        </div>
+      </div>
+
+      <div className="mx-auto flex w-full max-w-7xl gap-5">
+        <Sidebar />
+        <main className="flex-1 space-y-5 pt-20 md:pt-24">
 
           {mobileSidebarOpen && (
             <div className="fixed inset-0 z-40 lg:hidden">
