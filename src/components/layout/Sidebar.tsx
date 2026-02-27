@@ -1,6 +1,6 @@
 import { NavLink } from "react-router-dom";
 
-const navItems = [
+export const navItems = [
   { label: "Dashboard", path: "/dashboard" },
   { label: "Credit Report", path: "/credit-report" },
   { label: "Alerts", path: "/alerts" },

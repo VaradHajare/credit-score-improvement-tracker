@@ -20,8 +20,6 @@ import {
   getUtilizationStatus,
 } from "../utils/scoreUtils";
 
-const defaultPan = "ABCDE1234F";
-
 const formatSnapshotMonth = (value: string) => {
   const parts = value.split("-");
   if (parts.length < 2) return value;
@@ -32,7 +30,6 @@ const formatSnapshotMonth = (value: string) => {
 };
 
 function Dashboard() {
-  const [pan, setPan] = useState(defaultPan);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<CreditReport | null>(null);
@@ -41,24 +38,16 @@ function Dashboard() {
     let cancelled = false;
     const cachedReport = sessionStorage.getItem("creditReport");
     const cachedPan = sessionStorage.getItem("creditPan");
+    let hasCachedReport = false;
 
     if (cachedReport) {
       try {
         const parsed = JSON.parse(cachedReport) as CreditReport;
         setReport(parsed);
+        hasCachedReport = true;
       } catch {
         sessionStorage.removeItem("creditReport");
       }
-    }
-
-    if (cachedPan) {
-      setPan(cachedPan);
-    }
-
-    if (cachedReport) {
-      return () => {
-        cancelled = true;
-      };
     }
 
     const client = supabase;
@@ -76,14 +65,24 @@ function Dashboard() {
       const loggedInEmail = session?.user?.email;
       if (!loggedInEmail || cancelled) return;
 
+      if (hasCachedReport || cancelled) return;
+
+      let linkedPan = cachedPan?.trim().toUpperCase() ?? "";
+
+      if (!linkedPan) {
+        try {
+          linkedPan = (await getSignupPanByEmail(loggedInEmail)) ?? "";
+        } catch {
+          linkedPan = "";
+        }
+      }
+
+      if (linkedPan.trim().length !== 10 || cancelled) return;
+
       setLoading(true);
       setError(null);
 
       try {
-        const linkedPan = await getSignupPanByEmail(loggedInEmail);
-        if (!linkedPan || cancelled) return;
-
-        setPan(linkedPan);
         const data = await fetchCreditReport(linkedPan);
         if (cancelled) return;
 
@@ -124,22 +123,6 @@ function Dashboard() {
     return generateScoreHistory(report.score, 6);
   }, [report]);
 
-  async function handleFetchReport() {
-    setLoading(true);
-    setError(null);
-
-    try {
-      const data = await fetchCreditReport(pan);
-      setReport(data);
-      sessionStorage.setItem("creditReport", JSON.stringify(data));
-      sessionStorage.setItem("creditPan", pan.trim().toUpperCase());
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
-    } finally {
-      setLoading(false);
-    }
-  }
-
   const riskFactors = report?.riskFactors;
   const metrics = riskFactors
     ? [
@@ -174,31 +157,6 @@ function Dashboard() {
   return (
     <AppShell>
       <section className="space-y-5">
-        <header className="glass flex flex-col gap-4 rounded-2xl p-5 md:flex-row md:items-center md:justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-white">Dashboard Overview</h1>
-            <p className="text-sm text-slate-400">Credit Score Improvement Tracker</p>
-          </div>
-
-          <div className="flex w-full flex-col gap-3 sm:flex-row md:w-auto">
-            <input
-              value={pan}
-              onChange={(event) => setPan(event.target.value.toUpperCase())}
-              className="h-11 w-full rounded-xl border border-stroke bg-panel/70 px-4 text-sm text-white outline-none placeholder:text-slate-500 focus:border-blueGlow sm:w-52"
-              placeholder="Enter PAN"
-              maxLength={10}
-            />
-            <button
-              type="button"
-              onClick={handleFetchReport}
-              disabled={loading || pan.trim().length !== 10}
-              className="h-11 rounded-xl bg-blueGlow px-5 text-sm font-semibold text-white shadow-lg shadow-blueGlow/40 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {loading ? "Fetching..." : "Fetch Report"}
-            </button>
-          </div>
-        </header>
-
         {error && (
           <div className="rounded-xl border border-rose-500/50 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
             {error}
@@ -207,7 +165,7 @@ function Dashboard() {
 
         {!report && !loading && (
           <div className="glass rounded-2xl p-10 text-center text-slate-300">
-            Enter a valid PAN and fetch report to view your dashboard.
+            We could not load your credit report yet. Please complete login again from the email link.
           </div>
         )}
 
