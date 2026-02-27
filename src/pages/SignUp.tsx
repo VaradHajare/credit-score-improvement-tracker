@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { fetchCreditReport } from "../services/bureauApi";
+import { saveSignup } from "../services/signupApi";
 import { CreditReport } from "../types/credit.types";
 
 const initialForm = {
@@ -18,17 +19,23 @@ function SignUp() {
   const [form, setForm] = useState(initialForm);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const canContinue =
+    form.email.trim().length > 0 &&
+    form.firstName.trim().length > 0 &&
+    form.lastName.trim().length > 0 &&
+    form.pan.trim().length === 10;
 
   const handleChange = (field: keyof typeof initialForm) => (event: React.ChangeEvent<HTMLInputElement>) => {
     setForm((prev) => ({ ...prev, [field]: event.target.value }));
   };
 
   async function handleContinue() {
-    if (form.pan.trim().length !== 10) return;
+    if (!canContinue) return;
     setLoading(true);
     setError(null);
 
     try {
+      await saveSignup(form);
       const data: CreditReport = await fetchCreditReport(form.pan);
       sessionStorage.setItem("creditReport", JSON.stringify(data));
       sessionStorage.setItem("creditPan", form.pan.toUpperCase());
@@ -125,10 +132,10 @@ function SignUp() {
                 <button
                   type="button"
                   onClick={handleContinue}
-                  disabled={loading || form.pan.trim().length !== 10}
+                  disabled={loading || !canContinue}
                   className="h-11 rounded-xl bg-blueGlow px-6 text-sm font-semibold text-white shadow-lg shadow-blueGlow/40 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {loading ? "Fetching..." : "Continue to Dashboard"}
+                  {loading ? "Processing..." : "Continue to Dashboard"}
                 </button>
               </div>
 

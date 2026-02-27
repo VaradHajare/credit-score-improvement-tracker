@@ -4,6 +4,8 @@ import ScoreGauge from "../components/dashboard/ScoreGauge";
 import MetricCard from "../components/cards/MetricCard";
 import ScoreHistoryChart from "../components/charts/ScoreHistoryChart";
 import { fetchCreditReport } from "../services/bureauApi";
+import { supabase } from "../lib/supabase";
+import { getSignupPanByEmail } from "../services/signupApi";
 import { CreditReport } from "../types/credit.types";
 import {
   formatCurrency,
@@ -36,8 +38,10 @@ function Dashboard() {
   const [report, setReport] = useState<CreditReport | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
     const cachedReport = sessionStorage.getItem("creditReport");
     const cachedPan = sessionStorage.getItem("creditPan");
+
     if (cachedReport) {
       try {
         const parsed = JSON.parse(cachedReport) as CreditReport;
@@ -46,9 +50,62 @@ function Dashboard() {
         sessionStorage.removeItem("creditReport");
       }
     }
+
     if (cachedPan) {
       setPan(cachedPan);
     }
+
+    if (cachedReport) {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const client = supabase;
+    if (!client) {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const hydrateReportFromLoggedInUser = async () => {
+      const {
+        data: { session },
+      } = await client.auth.getSession();
+
+      const loggedInEmail = session?.user?.email;
+      if (!loggedInEmail || cancelled) return;
+
+      setLoading(true);
+      setError(null);
+
+      try {
+        const linkedPan = await getSignupPanByEmail(loggedInEmail);
+        if (!linkedPan || cancelled) return;
+
+        setPan(linkedPan);
+        const data = await fetchCreditReport(linkedPan);
+        if (cancelled) return;
+
+        setReport(data);
+        sessionStorage.setItem("creditReport", JSON.stringify(data));
+        sessionStorage.setItem("creditPan", linkedPan);
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Unable to load your credit report.");
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    };
+
+    void hydrateReportFromLoggedInUser();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const explanations = useMemo(() => {
