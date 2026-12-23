@@ -11,6 +11,7 @@ export default defineConfig({
           "react-vendor": ["react", "react-dom", "react-router-dom"],
           charts: ["recharts"],
           supabase: ["@supabase/supabase-js"],
+          pdfjs: ["pdfjs-dist"],
         },
       },
     },

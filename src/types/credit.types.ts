@@ -2,7 +2,7 @@ export type ScoreCategory = "Poor" | "Fair" | "Good" | "Very Good" | "Excellent"
 
 export type StatusLevel = "Good" | "Moderate" | "Risky";
 
-export type ReportSource = "bureau" | "uploaded" | "sample";
+export type ReportSource = "bureau" | "uploaded" | "manual" | "sample";
 
 export interface ScoreRange {
   min: number;

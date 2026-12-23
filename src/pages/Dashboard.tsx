@@ -24,7 +24,8 @@ import {
 
 function Dashboard() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { report, loadingReport, reportError, loadDemoReport } = useCredit();
+  const { report, reportSource, loadingReport, reportError, loadDemoReport } = useCredit();
+  const isRealReport = reportSource === "uploaded" || reportSource === "manual";
 
   useEffect(() => {
     if (searchParams.get("demo") === "1" && !report && !loadingReport) {
@@ -121,6 +122,21 @@ function Dashboard() {
 
         {report && (
           <div className="space-y-5">
+            {!isRealReport && (
+              <div className="flex flex-col gap-3 rounded-2xl border border-amber-400/30 bg-amber-500/10 px-4 py-3.5 text-sm text-amber-100 sm:flex-row sm:items-center sm:justify-between">
+                <p>
+                  You&apos;re viewing sample bureau data. Upload your real CIBIL/Experian PDF (parsed privately in your
+                  browser) or enter your actual figures to track your real score.
+                </p>
+                <Link
+                  to="/credit-report"
+                  className="inline-flex h-9 shrink-0 items-center justify-center rounded-xl bg-blueGlow px-4 text-xs font-semibold text-slate-950 transition hover:brightness-110"
+                >
+                  Import Real Report →
+                </Link>
+              </div>
+            )}
+
             <div className="grid gap-5 xl:grid-cols-[1.45fr_0.8fr]">
               <ScoreGauge score={report.score} min={report.scoreRange.min} max={report.scoreRange.max} />
 

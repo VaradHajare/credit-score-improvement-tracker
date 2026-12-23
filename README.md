@@ -7,7 +7,7 @@ Live app: https://varadhajare.github.io/credit-score-improvement-tracker/
 ## Features
 
 - **Dashboard**: Credit score gauge, weighted score factor breakdown, key risk metrics, score explanation, personalized improvement plan, and 6-month score & utilization trend chart.
-- **Credit Report**: Structured bureau report view with monthly snapshots, JSON export, print layout, and JSON/OCR document import.
+- **Credit Report**: In-browser PDF parser for official CIBIL, Experian, Equifax, and CRIF reports (with password-protected PDF support), manual report entry, monthly snapshot tracking, JSON export, and print layout.
 - **Score Simulator**: Interactive what-if simulator for utilization, debt paydown, on-time streaks, hard inquiries, and credit history length.
 - **Alerts**: Threshold-based risk alerts and positive milestones with severity filtering and resolved state tracking.
 - **Settings & Auth**: Supabase email magic link / OTP login, PAN report lookup, and customizable alert thresholds.

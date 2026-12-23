@@ -97,12 +97,15 @@ function AppShell({ children }: AppShellProps) {
   const profilePan = profile?.pan || pan || report?.pan || "Not linked";
   const avatarLabel = getInitials(displayName);
 
+  const isRealReport = reportSource === "uploaded" || reportSource === "manual";
   const sourceBadgeLabel =
-    reportSource === "bureau"
-      ? `${report?.bureau ?? "CIBIL"} Live`
-      : reportSource === "uploaded"
-        ? "Uploaded Report"
-        : "Sample Data";
+    reportSource === "uploaded"
+      ? `${report?.bureau ?? "CIBIL"} PDF`
+      : reportSource === "manual"
+        ? "My Real Report"
+        : reportSource === "bureau"
+          ? `${report?.bureau ?? "CIBIL"} Sample`
+          : "Sample Data";
 
   async function handleLogout() {
     setProfileOpen(false);
@@ -144,9 +147,22 @@ function AppShell({ children }: AppShellProps) {
               <div className="flex items-center gap-2.5">
                 {report && (
                   <>
-                    <span className="hidden rounded-full border border-stroke bg-panel/80 px-3 py-1 text-xs font-medium text-slate-300 sm:inline-flex">
+                    <Link
+                      to="/credit-report"
+                      className={[
+                        "hidden rounded-full border px-3 py-1 text-xs font-semibold transition sm:inline-flex",
+                        isRealReport
+                          ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-300"
+                          : "border-amber-400/35 bg-amber-500/10 text-amber-200 hover:border-amber-400/60",
+                      ].join(" ")}
+                      title={
+                        isRealReport
+                          ? "Using your real credit report data"
+                          : "Click to import your real CIBIL/Experian PDF or enter your real figures"
+                      }
+                    >
                       {sourceBadgeLabel}
-                    </span>
+                    </Link>
                     <button
                       type="button"
                       onClick={() => void refreshReport()}
