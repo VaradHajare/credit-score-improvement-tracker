@@ -1,5 +1,7 @@
 import { supabase } from "../lib/supabase";
 
+const LOCAL_ACCOUNTS_KEY = "creditwise_local_accounts";
+
 export type SignUpPayload = {
   email: string;
   firstName: string;
@@ -18,6 +20,16 @@ export type SignupProfile = {
   pan: string | null;
 };
 
+export type SaveSignupResult = {
+  storage: "supabase" | "local";
+};
+
+type LocalAccountRecord = SignupProfile & {
+  dob?: string;
+  pinCode?: string;
+  createdAt: string;
+};
+
 type SignupRow = {
   first_name?: string;
   firstName?: string;
@@ -29,6 +41,76 @@ type SignupRow = {
   phoneNumber?: string | null;
   pan?: string | null;
 };
+
+export function isSupabaseNetworkError(err: unknown): boolean {
+  const message =
+    typeof err === "string"
+      ? err
+      : err && typeof err === "object" && "message" in err
+        ? String((err as { message?: unknown }).message ?? "")
+        : "";
+  const lower = message.toLowerCase();
+  return (
+    lower.includes("failed to fetch") ||
+    lower.includes("networkerror") ||
+    lower.includes("load failed") ||
+    lower.includes("fetch failed") ||
+    lower.includes("network request failed")
+  );
+}
+
+function readLocalAccounts(): LocalAccountRecord[] {
+  try {
+    const raw = localStorage.getItem(LOCAL_ACCOUNTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as LocalAccountRecord[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalAccount(record: LocalAccountRecord): void {
+  const accounts = readLocalAccounts();
+  const normalizedEmail = record.email.trim().toLowerCase();
+  const existingIndex = accounts.findIndex((item) => item.email.toLowerCase() === normalizedEmail);
+
+  if (existingIndex >= 0) {
+    accounts[existingIndex] = record;
+  } else {
+    accounts.push(record);
+  }
+
+  localStorage.setItem(LOCAL_ACCOUNTS_KEY, JSON.stringify(accounts));
+}
+
+export function findLocalAccountByEmail(email: string): SignupProfile | null {
+  const normalized = email.trim().toLowerCase();
+  if (!normalized) return null;
+  const match = readLocalAccounts().find((item) => item.email.toLowerCase() === normalized);
+  if (!match) return null;
+  return {
+    firstName: match.firstName,
+    lastName: match.lastName,
+    email: match.email,
+    phone: match.phone,
+    pan: match.pan,
+  };
+}
+
+export function findLocalAccountByPan(pan: string): SignupProfile | null {
+  const normalized = pan.trim().toUpperCase();
+  if (!normalized) return null;
+  const match = readLocalAccounts().find((item) => (item.pan ?? "").toUpperCase() === normalized);
+  if (!match) return null;
+  return {
+    firstName: match.firstName,
+    lastName: match.lastName,
+    email: match.email,
+    phone: match.phone,
+    pan: match.pan,
+  };
+}
 
 function mapSignupRow(row: SignupRow | null | undefined, fallbackEmail: string): SignupProfile | null {
   if (!row) return null;
@@ -47,11 +129,7 @@ function mapSignupRow(row: SignupRow | null | undefined, fallbackEmail: string):
   };
 }
 
-export async function saveSignup(payload: SignUpPayload): Promise<void> {
-  if (!supabase) {
-    throw new Error("Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in .env.");
-  }
-
+export async function saveSignup(payload: SignUpPayload): Promise<SaveSignupResult> {
   const email = payload.email.trim().toLowerCase();
   const firstName = payload.firstName.trim();
   const lastName = payload.lastName.trim();
@@ -64,110 +142,150 @@ export async function saveSignup(payload: SignUpPayload): Promise<void> {
     throw new Error("All signup fields are required.");
   }
 
-  const { error } = await supabase.from("signups").insert({
+  const localRecord: LocalAccountRecord = {
+    firstName,
+    lastName,
     email,
-    first_name: firstName,
-    last_name: lastName,
+    phone,
     pan,
     dob,
-    pin_code: pinCode,
-    phone,
-  });
+    pinCode,
+    createdAt: new Date().toISOString(),
+  };
 
-  if (error) {
-    if (error.code === "23505") {
-      throw new Error("This email is already registered.");
+  if (!supabase) {
+    saveLocalAccount(localRecord);
+    return { storage: "local" };
+  }
+
+  try {
+    const { error } = await supabase.from("signups").insert({
+      email,
+      first_name: firstName,
+      last_name: lastName,
+      pan,
+      dob,
+      pin_code: pinCode,
+      phone,
+    });
+
+    if (error) {
+      if (isSupabaseNetworkError(error)) {
+        saveLocalAccount(localRecord);
+        return { storage: "local" };
+      }
+
+      if (error.code === "23505") {
+        throw new Error("This email is already registered.");
+      }
+
+      throw new Error(error.message || "Unable to save sign up details.");
     }
 
-    throw new Error(error.message || "Unable to save sign up details.");
+    saveLocalAccount(localRecord);
+    return { storage: "supabase" };
+  } catch (err) {
+    if (isSupabaseNetworkError(err)) {
+      saveLocalAccount(localRecord);
+      return { storage: "local" };
+    }
+    throw err;
   }
 }
 
 export async function getSignupPanByEmail(email: string): Promise<string | null> {
-  if (!supabase) {
-    throw new Error("Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in .env.");
+  const normalizedEmail = email.trim().toLowerCase();
+  if (!normalizedEmail) return null;
+
+  if (supabase) {
+    try {
+      const { data, error } = await supabase.rpc("get_signup_pan_by_email", {
+        input_email: normalizedEmail,
+      });
+
+      if (!error && data) {
+        return String(data).trim().toUpperCase();
+      }
+    } catch {
+      // Fall back to local account store when Supabase is unreachable.
+    }
   }
 
-  const { data, error } = await supabase.rpc("get_signup_pan_by_email", {
-    input_email: email.trim().toLowerCase(),
-  });
-
-  if (error) {
-    throw new Error("Unable to find PAN for this account.");
-  }
-
-  if (!data) {
-    return null;
-  }
-
-  return String(data).trim().toUpperCase();
+  return findLocalAccountByEmail(normalizedEmail)?.pan ?? null;
 }
 
 export async function getSignupProfileByEmail(email: string): Promise<SignupProfile | null> {
-  if (!supabase) {
-    throw new Error("Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in .env.");
-  }
-
   const normalizedEmail = email.trim().toLowerCase();
+  if (!normalizedEmail) return null;
 
-  // Primary path: read profile directly from signups table.
-  const { data: tableData, error: tableError } = await supabase
-    .from("signups")
-    .select("first_name,last_name,email,phone,pan")
-    .ilike("email", normalizedEmail)
-    .maybeSingle<SignupRow>();
+  if (supabase) {
+    try {
+      // Primary path: read profile directly from signups table.
+      const { data: tableData, error: tableError } = await supabase
+        .from("signups")
+        .select("first_name,last_name,email,phone,pan")
+        .ilike("email", normalizedEmail)
+        .maybeSingle<SignupRow>();
 
-  if (!tableError) {
-    const mappedFromTable = mapSignupRow(tableData, normalizedEmail);
-    if (mappedFromTable) {
-      return mappedFromTable;
+      if (!tableError) {
+        const mappedFromTable = mapSignupRow(tableData, normalizedEmail);
+        if (mappedFromTable) {
+          return mappedFromTable;
+        }
+      }
+
+      // Fallback path: RPC for environments where table select is restricted by RLS.
+      const { data: rpcData, error: rpcError } = await supabase.rpc("get_signup_profile_by_email", {
+        input_email: normalizedEmail,
+      });
+
+      if (!rpcError && rpcData) {
+        const row = (Array.isArray(rpcData) ? rpcData[0] : rpcData) as SignupRow | undefined;
+        const mapped = mapSignupRow(row, normalizedEmail);
+        if (mapped) return mapped;
+      }
+    } catch {
+      // Fall back to locally stored profile.
     }
   }
 
-  // Fallback path: RPC for environments where table select is restricted by RLS.
-  const { data: rpcData, error: rpcError } = await supabase.rpc("get_signup_profile_by_email", {
-    input_email: normalizedEmail,
-  });
-
-  if (rpcError) {
-    throw new Error("Unable to load profile details.");
-  }
-
-  const row = (Array.isArray(rpcData) ? rpcData[0] : rpcData) as SignupRow | undefined;
-  return mapSignupRow(row, normalizedEmail);
+  return findLocalAccountByEmail(normalizedEmail);
 }
 
 export async function getSignupProfileByPan(pan: string): Promise<SignupProfile | null> {
-  if (!supabase) {
-    throw new Error("Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in .env.");
-  }
-
   const normalizedPan = pan.trim().toUpperCase();
   if (!normalizedPan) return null;
 
-  // Primary path: read profile directly from signups table.
-  const { data: tableData, error: tableError } = await supabase
-    .from("signups")
-    .select("first_name,last_name,email,phone,pan")
-    .eq("pan", normalizedPan)
-    .maybeSingle<SignupRow>();
+  if (supabase) {
+    try {
+      // Primary path: read profile directly from signups table.
+      const { data: tableData, error: tableError } = await supabase
+        .from("signups")
+        .select("first_name,last_name,email,phone,pan")
+        .eq("pan", normalizedPan)
+        .maybeSingle<SignupRow>();
 
-  if (!tableError) {
-    const mappedFromTable = mapSignupRow(tableData, "");
-    if (mappedFromTable) {
-      return mappedFromTable;
+      if (!tableError) {
+        const mappedFromTable = mapSignupRow(tableData, "");
+        if (mappedFromTable) {
+          return mappedFromTable;
+        }
+      }
+
+      // Fallback path: RPC for environments where table select is restricted by RLS.
+      const { data: rpcData, error: rpcError } = await supabase.rpc("get_signup_profile_by_pan", {
+        input_pan: normalizedPan,
+      });
+
+      if (!rpcError && rpcData) {
+        const row = (Array.isArray(rpcData) ? rpcData[0] : rpcData) as SignupRow | undefined;
+        const mapped = mapSignupRow(row, "");
+        if (mapped) return mapped;
+      }
+    } catch {
+      // Fall back to locally stored profile.
     }
   }
 
-  // Fallback path: RPC for environments where table select is restricted by RLS.
-  const { data: rpcData, error: rpcError } = await supabase.rpc("get_signup_profile_by_pan", {
-    input_pan: normalizedPan,
-  });
-
-  if (rpcError) {
-    return null;
-  }
-
-  const row = (Array.isArray(rpcData) ? rpcData[0] : rpcData) as SignupRow | undefined;
-  return mapSignupRow(row, "");
+  return findLocalAccountByPan(normalizedPan);
 }

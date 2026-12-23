@@ -69,13 +69,15 @@ function SignUp() {
     setError(null);
 
     try {
-      await saveSignup(form);
+      const saveResult = await saveSignup(form);
 
-      // Send login link if available, without blocking dashboard access if email rate-limits trigger.
-      try {
-        await sendSignupConfirmationMagicLink(form.email);
-      } catch {
-        // User can request a fresh link later from the Login screen.
+      // Send login link when Supabase is reachable, without blocking dashboard access if rate-limited.
+      if (saveResult.storage === "supabase") {
+        try {
+          await sendSignupConfirmationMagicLink(form.email);
+        } catch {
+          // User can request a fresh link later from the Login screen.
+        }
       }
 
       const normalizedPan = form.pan.trim().toUpperCase();

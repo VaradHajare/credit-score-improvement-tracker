@@ -6,7 +6,7 @@ import { requestLoginOtp, verifyLoginOtp } from "../services/authApi";
 
 function Login() {
   const navigate = useNavigate();
-  const { loadDemoReport } = useCredit();
+  const { loadDemoReport, loadReportByPan, setProfileState } = useCredit();
   const [email, setEmail] = useState("");
   const [otp, setOtp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
@@ -67,7 +67,16 @@ function Login() {
     setSendingOtp(true);
 
     try {
-      await requestLoginOtp(emailValue);
+      const result = await requestLoginOtp(emailValue);
+      if (result.mode === "local") {
+        setProfileState(result.profile);
+        if (result.profile.pan) {
+          await loadReportByPan(result.profile.pan);
+        }
+        navigate("/dashboard", { replace: true });
+        return;
+      }
+
       setOtpSent(true);
       setMessage("We've sent a login link and code to your email. Click the link or enter the code below.");
     } catch (err) {

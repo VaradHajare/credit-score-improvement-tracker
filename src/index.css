@@ -32,6 +32,14 @@ body {
   border: 1px solid rgba(86, 110, 100, 0.22);
 }
 
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #ffffff;
+  -webkit-box-shadow: 0 0 0px 1000px #161a21 inset;
+  transition: background-color 5000s ease-in-out 0s;
+}
+
 @media print {
   body {
     background: #ffffff;
