@@ -4,6 +4,8 @@ interface ScoreGaugeProps {
   score: number;
   min?: number;
   max?: number;
+  title?: string;
+  subtitle?: string;
 }
 
 const segments = [
@@ -29,60 +31,100 @@ function describeArc(cx: number, cy: number, radius: number, startAngle: number,
   return `M ${start.x} ${start.y} A ${radius} ${radius} 0 ${largeArcFlag} 0 ${end.x} ${end.y}`;
 }
 
-function ScoreGauge({ score, min = 300, max = 900 }: ScoreGaugeProps) {
-  const clamped = Math.max(min, Math.min(max, score));
+function ScoreGauge({
+  score,
+  min = 300,
+  max = 900,
+  title = "Current Credit Score",
+  subtitle,
+}: ScoreGaugeProps) {
+  const clamped = Math.max(min, Math.min(max, Math.round(score)));
   const ratio = (clamped - min) / (max - min);
   const angle = -90 + ratio * 180;
-  const category = getScoreCategory(score);
-  const scoreColor = getScoreColor(score);
+  const category = getScoreCategory(clamped);
+  const scoreColor = getScoreColor(clamped);
 
   return (
     <div className="glass rounded-2xl p-5 shadow-glass">
-      <h2 className="text-2xl font-bold text-white">Current Credit Score</h2>
-      <p className="mb-4 text-sm text-slate-400">Range {min} - {max}</p>
+      <div className="mb-4 flex items-start justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold text-white md:text-2xl">{title}</h2>
+          <p className="text-sm text-slate-400">{subtitle ?? `Scale ${min} – ${max}`}</p>
+        </div>
+        <span
+          className="rounded-full border px-3 py-1 text-xs font-semibold"
+          style={{
+            color: scoreColor,
+            borderColor: `${scoreColor}55`,
+            backgroundColor: `${scoreColor}18`,
+          }}
+        >
+          {category}
+        </span>
+      </div>
 
-      <div className="grid gap-6 md:grid-cols-[1.1fr_1fr] md:items-center">
-        <ul className="space-y-2 text-sm text-slate-300">
-          {segments.map((segment) => (
-            <li key={segment.from} className="flex items-center gap-2">
-              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: segment.color }} />
-              <span>
-                {segment.from}-{segment.to}
-              </span>
-              <span className="ml-2 text-slate-500">{getScoreCategory(segment.to)}</span>
-            </li>
-          ))}
+      <div className="grid gap-6 md:grid-cols-[0.95fr_1.05fr] md:items-center">
+        <ul className="space-y-2 text-sm">
+          {segments.map((segment) => {
+            const isActive = clamped >= segment.from && clamped <= segment.to;
+            return (
+              <li
+                key={segment.from}
+                className={[
+                  "flex items-center justify-between rounded-lg px-2.5 py-1.5 transition",
+                  isActive ? "bg-white/5 text-white font-semibold" : "text-slate-400",
+                ].join(" ")}
+              >
+                <span className="flex items-center gap-2.5">
+                  <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: segment.color }} />
+                  <span className="tabular-nums">
+                    {segment.from}–{segment.to}
+                  </span>
+                </span>
+                <span className={isActive ? "text-slate-200" : "text-slate-500"}>{getScoreCategory(segment.to)}</span>
+              </li>
+            );
+          })}
         </ul>
 
-        <div className="relative mx-auto -mt-3 h-60 w-full max-w-xs">
-          <svg viewBox="0 0 240 140" className="w-full">
+        <div className="relative mx-auto w-full max-w-[290px] pb-2 pt-1">
+          <svg viewBox="0 0 240 142" className="w-full overflow-visible" role="img" aria-label={`Credit score ${clamped} out of ${max}`}>
             {segments.map((segment) => {
-              const start = ((segment.from - min) / (max - min)) * 180 - 90;
-              const end = ((segment.to - min) / (max - min)) * 180 - 90;
+              const start = ((segment.from - min) / (max - min)) * 180 - 90 + 1.5;
+              const end = ((segment.to - min) / (max - min)) * 180 - 90 - 1.5;
+              const isActive = clamped >= segment.from && clamped <= segment.to;
               return (
                 <path
                   key={segment.from}
-                  d={describeArc(120, 120, 85, start, end)}
+                  d={describeArc(120, 120, 86, start, end)}
                   stroke={segment.color}
-                  strokeWidth="16"
+                  strokeWidth={isActive ? "17" : "13"}
+                  strokeOpacity={isActive ? 1 : 0.65}
                   fill="none"
                   strokeLinecap="round"
                 />
               );
             })}
 
-            <g style={{ transformOrigin: "120px 120px", transform: `rotate(${angle}deg)`, transition: "transform 600ms ease" }}>
-              <line x1="120" y1="120" x2="120" y2="30" stroke="#9cb8ee" strokeWidth="6" strokeLinecap="round" />
+            <g
+              style={{
+                transformOrigin: "120px 120px",
+                transform: `rotate(${angle}deg)`,
+                transition: "transform 550ms cubic-bezier(0.22, 1, 0.36, 1)",
+              }}
+            >
+              <line x1="120" y1="120" x2="120" y2="38" stroke="#dbe7ff" strokeWidth="4.5" strokeLinecap="round" />
             </g>
-            <circle cx="120" cy="120" r="10" fill="#c5d8ff" />
+            <circle cx="120" cy="120" r="8" fill="#dbe7ff" />
+            <circle cx="120" cy="120" r="3.5" fill="#0f151e" />
           </svg>
 
-          <div className="absolute inset-x-0 bottom-0 flex flex-col items-center text-center">
-            <p className="text-5xl font-extrabold leading-none text-white">{clamped}</p>
-            <p className="text-xl font-semibold leading-tight" style={{ color: scoreColor }}>
+          <div className="-mt-2 flex flex-col items-center text-center">
+            <p className="text-5xl font-extrabold leading-none tracking-tight text-white tabular-nums">{clamped}</p>
+            <p className="mt-1 text-base font-semibold" style={{ color: scoreColor }}>
               {category}
             </p>
-            <p className="text-xs text-slate-400">out of 900</p>
+            <p className="text-xs text-slate-400">out of {max}</p>
           </div>
         </div>
       </div>

@@ -14,6 +14,7 @@ body {
   font-family: "Manrope", sans-serif;
   background: #0b0e12;
   color: #e7ecef;
+  -webkit-font-smoothing: antialiased;
 }
 
 * {
@@ -21,12 +22,25 @@ body {
 }
 
 .glass {
-  background: linear-gradient(160deg, rgba(24, 30, 38, 0.8) 0%, rgba(17, 22, 29, 0.86) 100%);
-  border: 1px solid rgba(96, 120, 110, 0.25);
-  backdrop-filter: blur(8px);
+  background: linear-gradient(160deg, rgba(24, 30, 38, 0.84) 0%, rgba(16, 21, 28, 0.9) 100%);
+  border: 1px solid rgba(96, 120, 110, 0.24);
+  backdrop-filter: blur(10px);
 }
 
 .metric-chip {
   background: linear-gradient(145deg, rgba(21, 27, 34, 0.98), rgba(16, 21, 27, 0.98));
   border: 1px solid rgba(86, 110, 100, 0.22);
+}
+
+@media print {
+  body {
+    background: #ffffff;
+    color: #111827;
+  }
+
+  aside,
+  header button,
+  nav {
+    display: none !important;
+  }
 }

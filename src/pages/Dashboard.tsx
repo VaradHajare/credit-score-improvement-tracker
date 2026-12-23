@@ -1,15 +1,17 @@
-import { useEffect, useMemo, useState } from "react";
-import AppShell from "../components/layout/AppShell";
-import ScoreGauge from "../components/dashboard/ScoreGauge";
+import { useEffect, useMemo } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import MetricCard from "../components/cards/MetricCard";
 import ScoreHistoryChart from "../components/charts/ScoreHistoryChart";
-import { fetchCreditReport } from "../services/bureauApi";
-import { supabase } from "../lib/supabase";
-import { getSignupPanByEmail } from "../services/signupApi";
-import { CreditReport } from "../types/credit.types";
+import ReportEmptyState from "../components/common/ReportEmptyState";
+import ScoreGauge from "../components/dashboard/ScoreGauge";
+import AppShell from "../components/layout/AppShell";
+import { useCredit } from "../context/CreditContext";
 import {
+  deriveScoreBreakdown,
   formatCurrency,
   formatDate,
+  formatSnapshotMonth,
+  generateActionPlan,
   generateScoreExplanation,
   generateScoreHistory,
   getCreditAgeStatus,
@@ -20,97 +22,34 @@ import {
   getUtilizationStatus,
 } from "../utils/scoreUtils";
 
-const formatSnapshotMonth = (value: string) => {
-  const parts = value.split("-");
-  if (parts.length < 2) return value;
-  const year = Number(parts[0]);
-  const monthIndex = Number(parts[1]) - 1;
-  if (Number.isNaN(year) || Number.isNaN(monthIndex)) return value;
-  return new Date(year, monthIndex, 1).toLocaleString("en-US", { month: "short", year: "numeric" });
-};
-
 function Dashboard() {
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [report, setReport] = useState<CreditReport | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { report, loadingReport, reportError, loadDemoReport } = useCredit();
 
   useEffect(() => {
-    let cancelled = false;
-    const cachedReport = sessionStorage.getItem("creditReport");
-    const cachedPan = sessionStorage.getItem("creditPan");
-    let hasCachedReport = false;
-
-    if (cachedReport) {
-      try {
-        const parsed = JSON.parse(cachedReport) as CreditReport;
-        setReport(parsed);
-        hasCachedReport = true;
-      } catch {
-        sessionStorage.removeItem("creditReport");
-      }
+    if (searchParams.get("demo") === "1" && !report && !loadingReport) {
+      void loadDemoReport().finally(() => {
+        setSearchParams({}, { replace: true });
+      });
     }
-
-    const client = supabase;
-    if (!client) {
-      return () => {
-        cancelled = true;
-      };
-    }
-
-    const hydrateReportFromLoggedInUser = async () => {
-      const {
-        data: { session },
-      } = await client.auth.getSession();
-
-      const loggedInEmail = session?.user?.email;
-      if (!loggedInEmail || cancelled) return;
-
-      if (hasCachedReport || cancelled) return;
-
-      let linkedPan = cachedPan?.trim().toUpperCase() ?? "";
-
-      if (!linkedPan) {
-        try {
-          linkedPan = (await getSignupPanByEmail(loggedInEmail)) ?? "";
-        } catch {
-          linkedPan = "";
-        }
-      }
-
-      if (linkedPan.trim().length !== 10 || cancelled) return;
-
-      setLoading(true);
-      setError(null);
-
-      try {
-        const data = await fetchCreditReport(linkedPan);
-        if (cancelled) return;
-
-        setReport(data);
-        sessionStorage.setItem("creditReport", JSON.stringify(data));
-        sessionStorage.setItem("creditPan", linkedPan);
-      } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Unable to load your credit report.");
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
-    };
-
-    void hydrateReportFromLoggedInUser();
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  }, [loadDemoReport, loadingReport, report, searchParams, setSearchParams]);
 
   const explanations = useMemo(() => {
     if (!report) return [];
     return generateScoreExplanation(report.riskFactors);
   }, [report]);
+
+  const actionPlan = useMemo(() => {
+    if (!report) return [];
+    return generateActionPlan(report);
+  }, [report]);
+
+  const breakdown = useMemo(() => {
+    if (!report) return null;
+    return deriveScoreBreakdown(report);
+  }, [report]);
+
+  const hasBureauSnapshots = Boolean(report?.monthlySnapshots && report.monthlySnapshots.length > 0);
 
   const historyData = useMemo(() => {
     if (!report) return [];
@@ -118,6 +57,7 @@ function Dashboard() {
       return report.monthlySnapshots.map((snapshot) => ({
         month: formatSnapshotMonth(snapshot.month),
         score: snapshot.score,
+        utilization: snapshot.creditUtilizationPercent,
       }));
     }
     return generateScoreHistory(report.score, 6);
@@ -154,23 +94,29 @@ function Dashboard() {
       ]
     : [];
 
+  const breakdownItems = breakdown
+    ? [
+        { label: "Payment Behaviour", weight: "35%", value: breakdown.paymentBehaviourScore },
+        { label: "Credit Utilization", weight: "30%", value: breakdown.creditUtilizationScore },
+        { label: "Credit History", weight: "15%", value: breakdown.creditHistoryScore },
+        { label: "Hard Inquiries", weight: "10%", value: breakdown.hardInquiryScore },
+        { label: "Credit Mix", weight: "10%", value: breakdown.creditMixScore },
+      ]
+    : [];
+
   return (
     <AppShell>
       <section className="space-y-5">
-        {error && (
-          <div className="rounded-xl border border-rose-500/50 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
-            {error}
+        {reportError && (
+          <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
+            {reportError}
           </div>
         )}
 
-        {!report && !loading && (
-          <div className="glass rounded-2xl p-10 text-center text-slate-300">
-            We could not load your credit report yet. Please complete login again from the email link.
-          </div>
-        )}
+        {!report && !loadingReport && <ReportEmptyState />}
 
-        {loading && !report && (
-          <div className="glass rounded-2xl p-10 text-center text-slate-300">Loading credit report...</div>
+        {loadingReport && !report && (
+          <div className="glass rounded-2xl p-10 text-center text-slate-300">Fetching credit report...</div>
         )}
 
         {report && (
@@ -178,24 +124,49 @@ function Dashboard() {
             <div className="grid gap-5 xl:grid-cols-[1.45fr_0.8fr]">
               <ScoreGauge score={report.score} min={report.scoreRange.min} max={report.scoreRange.max} />
 
-              <aside className="glass rounded-2xl p-4 shadow-glass">
-                <h3 className="mb-3 text-xl font-bold text-white">Quick Summary</h3>
+              <aside className="glass flex flex-col justify-between rounded-2xl p-5 shadow-glass">
+                <div>
+                  <h3 className="mb-3 text-xl font-bold text-white">Quick Summary</h3>
 
-                <div className="space-y-3">
-                  <div className="rounded-xl border border-stroke bg-panel/60 p-3">
-                    <p className="text-xs text-slate-400">Score Category</p>
-                    <p className="text-2xl font-bold text-white">{getScoreCategory(report.score)}</p>
-                  </div>
+                  <div className="space-y-2.5">
+                    <div className="rounded-xl border border-stroke bg-panel/60 p-3">
+                      <p className="text-xs text-slate-400">Score Category</p>
+                      <p className="text-xl font-bold text-white">{getScoreCategory(report.score)}</p>
+                    </div>
 
-                  <div className="rounded-xl border border-stroke bg-panel/60 p-3">
-                    <p className="text-xs text-slate-400">Risk Band</p>
-                    <p className="text-2xl font-bold text-white">{report.riskBand}</p>
-                  </div>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div className="rounded-xl border border-stroke bg-panel/60 p-3">
+                        <p className="text-xs text-slate-400">Risk Band</p>
+                        <p className="mt-0.5 text-base font-bold text-white">{report.riskBand}</p>
+                      </div>
+                      <div className="rounded-xl border border-stroke bg-panel/60 p-3">
+                        <p className="text-xs text-slate-400">Bureau</p>
+                        <p className="mt-0.5 text-base font-bold text-white">{report.bureau}</p>
+                      </div>
+                    </div>
 
-                  <div className="rounded-xl border border-stroke bg-panel/60 p-3">
-                    <p className="text-xs text-slate-400">Last Updated</p>
-                    <p className="text-sm font-semibold text-slate-200">{formatDate(report.reportGeneratedAt)}</p>
+                    <div className="rounded-xl border border-stroke bg-panel/60 p-3">
+                      <p className="text-xs text-slate-400">Last Updated</p>
+                      <p className="mt-0.5 text-sm font-semibold text-slate-200">
+                        {formatDate(report.reportGeneratedAt)}
+                      </p>
+                    </div>
                   </div>
+                </div>
+
+                <div className="mt-4 flex gap-2.5">
+                  <Link
+                    to="/score-simulator"
+                    className="flex h-10 flex-1 items-center justify-center rounded-xl bg-blueGlow px-3 text-xs font-semibold text-slate-950 transition hover:brightness-110"
+                  >
+                    Simulate Score
+                  </Link>
+                  <Link
+                    to="/credit-report"
+                    className="flex h-10 flex-1 items-center justify-center rounded-xl border border-stroke bg-panel/70 px-3 text-xs font-semibold text-slate-200 transition hover:border-blueGlow hover:text-white"
+                  >
+                    Full Report
+                  </Link>
                 </div>
               </aside>
             </div>
@@ -208,18 +179,88 @@ function Dashboard() {
               </div>
             )}
 
-            <div className="glass rounded-2xl p-5 shadow-glass">
-              <h3 className="mb-4 text-xl font-bold text-white">Score Explanation</h3>
-              <ul className="space-y-3">
-                {explanations.map((item) => (
-                  <li key={item} className="rounded-xl border border-stroke bg-panel/50 p-3 text-sm text-slate-200">
-                    {item}
-                  </li>
-                ))}
-              </ul>
+            {breakdown && (
+              <div className="glass rounded-2xl p-5 shadow-glass">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-xl font-bold text-white">Score Factors Breakdown</h3>
+                    <p className="text-sm text-slate-400">How each bureau pillar contributes to your overall score</p>
+                  </div>
+                  <div className="rounded-xl border border-stroke bg-panel/70 px-3.5 py-2 text-right">
+                    <p className="text-[11px] uppercase tracking-wider text-slate-400">Weighted Composite</p>
+                    <p className="text-lg font-bold text-emerald-300 tabular-nums">
+                      {breakdown.weightedCompositePercent}%
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+                  {breakdownItems.map((item) => {
+                    const barColor =
+                      item.value >= 80 ? "bg-emerald-400" : item.value >= 65 ? "bg-amber-400" : "bg-rose-400";
+                    return (
+                      <div key={item.label} className="rounded-xl border border-stroke bg-panel/55 p-3.5">
+                        <div className="flex items-center justify-between text-xs text-slate-400">
+                          <span>{item.label}</span>
+                          <span>{item.weight}</span>
+                        </div>
+                        <p className="mt-2 text-2xl font-bold text-white tabular-nums">{item.value}/100</p>
+                        <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-slate-800">
+                          <div
+                            className={`h-full rounded-full transition-all duration-500 ${barColor}`}
+                            style={{ width: `${Math.min(100, Math.max(0, item.value))}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="grid gap-5 lg:grid-cols-2">
+              <div className="glass rounded-2xl p-5 shadow-glass">
+                <h3 className="mb-4 text-xl font-bold text-white">Score Explanation</h3>
+                <ul className="space-y-3">
+                  {explanations.map((item) => (
+                    <li
+                      key={item}
+                      className="rounded-xl border border-stroke bg-panel/55 p-3.5 text-sm leading-relaxed text-slate-200"
+                    >
+                      {item}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="glass rounded-2xl p-5 shadow-glass">
+                <div className="mb-4 flex items-center justify-between gap-2">
+                  <h3 className="text-xl font-bold text-white">Improvement Plan</h3>
+                  <Link
+                    to="/score-simulator"
+                    className="text-xs font-semibold text-emerald-300 transition hover:text-emerald-200"
+                  >
+                    Test in simulator →
+                  </Link>
+                </div>
+
+                <ul className="space-y-3">
+                  {actionPlan.map((step) => (
+                    <li key={step.id} className="rounded-xl border border-stroke bg-panel/55 p-3.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-sm font-semibold text-white">{step.title}</p>
+                        <span className="shrink-0 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
+                          {step.impact}
+                        </span>
+                      </div>
+                      <p className="mt-1.5 text-xs leading-relaxed text-slate-400">{step.detail}</p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             </div>
 
-            <ScoreHistoryChart data={historyData} />
+            <ScoreHistoryChart data={historyData} isBureauHistory={hasBureauSnapshots} />
           </div>
         )}
       </section>
