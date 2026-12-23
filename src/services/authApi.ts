@@ -12,6 +12,12 @@ function assertSupabase() {
   return supabase;
 }
 
+function getLoginRedirectUrl(): string {
+  const base = import.meta.env.BASE_URL || "/";
+  const normalizedBase = base.endsWith("/") ? base : `${base}/`;
+  return `${window.location.origin}${normalizedBase}login`;
+}
+
 async function sendMagicLinkEmail(email: string): Promise<void> {
   const client = assertSupabase();
   const normalizedEmail = normalizeEmail(email);
@@ -20,12 +26,12 @@ async function sendMagicLinkEmail(email: string): Promise<void> {
     email: normalizedEmail,
     options: {
       shouldCreateUser: true,
-      emailRedirectTo: `${window.location.origin}/login`,
+      emailRedirectTo: getLoginRedirectUrl(),
     },
   });
 
   if (error) {
-    throw new Error(error.message || "Unable to send magic link.");
+    throw new Error(error.message || "Unable to send login link.");
   }
 }
 
@@ -39,7 +45,7 @@ export async function requestLoginOtp(email: string): Promise<void> {
 
   if (existsError) {
     throw new Error(
-      "Unable to validate email access. Create RPC function is_signup_email_exists in Supabase and grant execute to anon."
+      "Unable to validate email access. Check that RPC is_signup_email_exists is set up in Supabase."
     );
   }
 
@@ -65,6 +71,6 @@ export async function verifyLoginOtp(email: string, otp: string): Promise<void> 
   });
 
   if (error) {
-    throw new Error(error.message || "Invalid or expired OTP.");
+    throw new Error(error.message || "Invalid or expired verification code.");
   }
 }
